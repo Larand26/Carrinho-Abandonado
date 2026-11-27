@@ -33,10 +33,9 @@ Layering: `App` → `controllers/` (static classes that wrap services in try/cat
 Cross-cutting:
 - `src/db/MySql.ts` — singleton `mysql2/promise` pool; use `MySql.query(sql, values)` with `?` placeholders.
 - RD Station OAuth tokens live in the MySQL `token` table (`type` = `rd_access_token` / `rd_refresh_token`, with `expire_at`); `RdService.getRdAccessToken` refreshes and writes them back.
-- `src/errors/Error.ts` — class named `Error` (shadows the global; services import it as `ErrorEmail`). `sendError()` fires-and-forgets a POST to `{URL_ERROR_API}/send-email/error`.
+- Errors are only logged to stderr (`console.error` / `logger.error`); there is intentionally no email/alert notification.
 - `src/index.ts` registers SIGTERM/SIGINT handlers: as PID 1 Node would otherwise ignore `docker stop`.
 - `src/utils/logger.ts` — chalk console logger (`info/success/warning/error`).
-- `src/utils/errorNotifier.ts` is currently unused and references a non-existent `templates/error-alert.html`.
 - Config is read from `.env` via `dotenv` in one file per integration under `src/config/`.
 
 ## Conventions / gotchas

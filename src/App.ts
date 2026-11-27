@@ -3,7 +3,6 @@ import { logger } from "./utils/logger.js";
 import CartsController from "./controllers/CartsController.js";
 import RdController from "./controllers/rdController.js";
 import { appConfig } from "./config/appConfig.js";
-import Error from "./errors/Error.js";
 
 class App {
   async getCartsMagento(): Promise<ICarts[]> {
@@ -14,11 +13,6 @@ class App {
         `[${appConfig.mode}] ${cartsResponse.message}`,
         cartsResponse.error,
       );
-      const error = new Error(
-        "Erro ao buscar carrinhos na API Magento",
-        cartsResponse.error,
-      );
-      error.sendError();
       return [];
     }
 
@@ -32,11 +26,6 @@ class App {
         `[${appConfig.mode}] ${cartsResponse.message}`,
         cartsResponse.error,
       );
-      const error = new Error(
-        "Erro ao buscar carrinhos no banco de dados",
-        cartsResponse.error,
-      );
-      error.sendError();
       return [];
     }
 
@@ -65,11 +54,6 @@ class App {
         `[${appConfig.mode}] ${saveResponse.message}`,
         saveResponse.error,
       );
-      const error = new Error(
-        "Erro ao salvar carrinhos no banco de dados",
-        saveResponse.error,
-      );
-      error.sendError();
       return [];
     }
     return saveResponse.data as ICarts[];
@@ -82,11 +66,6 @@ class App {
         `[${appConfig.mode}] ${sellerResponse.message}`,
         sellerResponse.error,
       );
-      const error = new Error(
-        "Erro ao buscar vendedor para os carrinhos",
-        sellerResponse.error,
-      );
-      error.sendError();
       return [];
     }
 
@@ -112,8 +91,6 @@ class App {
       );
       if (!response.success) {
         logger.error(`Failed to notify seller for cart ${cart.cart_id}`);
-        const error = new Error("Erro ao notificar vendedor", response.error);
-        error.sendError();
       }
     }
   }
@@ -124,11 +101,6 @@ class App {
     const tokenResponse = await RdController.getRdAccessToken();
     if (!tokenResponse.success) {
       logger.error("Failed to get RD Access Token");
-      const error = new Error(
-        "Erro ao obter token de acesso",
-        tokenResponse.error,
-      );
-      error.sendError();
       return;
     }
     const token = tokenResponse.data.data;
@@ -177,8 +149,6 @@ class App {
         `[${appConfig.mode}] Failed to clear database`,
         response.error,
       );
-      const error = new Error("Erro ao limpar banco de dados", response.error);
-      error.sendError();
       return;
     }
 
