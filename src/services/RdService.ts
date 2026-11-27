@@ -3,17 +3,24 @@ import axios from "axios";
 import rdConfig from "../config/rdConfig.js";
 
 import Utils from "../utils/Utils.js";
+import { currentLog } from "../utils/logsPainel.js";
 
 import type { IResponse } from "../interfaces/interfaces.js";
 
 export default class RdService {
   static async getRdAccessToken(): Promise<IResponse> {
+    let renovacaoIniciadaEm: number | undefined;
     try {
       // Pega token no banco de dados
       const sqlAccesToken = "SELECT * FROM token WHERE type = ?";
       const [rows]: any = await MySql.query(sqlAccesToken, ["rd_access_token"]);
       const accessToken = rows[0]?.token;
       if (!accessToken) {
+        currentLog()?.event("rd.token.obter", {
+          level: "error",
+          status: "failed",
+          metadata: { motivo: "access token ausente na tabela token" },
+        });
         return {
           success: false,
           message: "RD Access Token not found in the database",
@@ -30,6 +37,11 @@ export default class RdService {
         ]);
         const refreshToken = refreshRows[0]?.token;
         if (!refreshToken) {
+          currentLog()?.event("rd.token.renovar", {
+            level: "error",
+            status: "failed",
+            metadata: { motivo: "refresh token ausente na tabela token" },
+          });
           return {
             success: false,
             message: "RD Refresh Token not found in the database",
@@ -42,6 +54,8 @@ export default class RdService {
         body.append("client_secret", rdConfig.clientSecret);
         body.append("refresh_token", refreshToken);
         body.append("grant_type", "refresh_token");
+
+        renovacaoIniciadaEm = performance.now();
 
         const response = await axios.post(
           "https://api.rd.services/oauth2/token",
@@ -72,6 +86,11 @@ export default class RdService {
           "rd_refresh_token",
         ]);
 
+        currentLog()?.event("rd.token.renovar", {
+          status: "ok",
+          durationMs: Math.round(performance.now() - renovacaoIniciadaEm),
+        });
+
         return {
           success: true,
           message: "RD Access Token refreshed successfully",
@@ -85,6 +104,18 @@ export default class RdService {
         };
       }
     } catch (error) {
+      currentLog()?.event(
+        renovacaoIniciadaEm === undefined ? "rd.token.obter" : "rd.token.renovar",
+        {
+          level: "error",
+          status: "failed",
+          durationMs:
+            renovacaoIniciadaEm === undefined
+              ? undefined
+              : Math.round(performance.now() - renovacaoIniciadaEm),
+          error,
+        },
+      );
       console.error("Error fetching RD Access Token:", error);
       throw error;
     }
@@ -110,9 +141,15 @@ export default class RdService {
         },
       );
       const id = response.data.data[0]?.id;
-      if (!id) return null;
+      if (!id) {
+        currentLog()?.increment("rdOrganizacaoNaoEncontrada");
+        return null;
+      }
       return id;
     } catch (error) {
+      currentLog()
+        ?.increment("rdFalhas")
+        .error("rd.organizacao.buscar", error);
       return null;
     }
   }
@@ -136,9 +173,15 @@ export default class RdService {
       const id = response.data.data[0]?.id;
       const ownerId = response.data.data[0]?.owner_id;
 
-      if (!id || !ownerId) return null;
+      if (!id || !ownerId) {
+        currentLog()?.increment("rdNegociacaoNaoEncontrada");
+        return null;
+      }
       return id + "|" + ownerId;
     } catch (error) {
+      currentLog()
+        ?.increment("rdFalhas")
+        .error("rd.negociacao.buscar", error, { organizationId });
       console.error("Error fetching deal by organization ID:", error);
       return null;
     }
@@ -167,6 +210,9 @@ export default class RdService {
 
       return response.data;
     } catch (error) {
+      currentLog()
+        ?.increment("rdFalhas")
+        .error("rd.negociacao.atualizar", error, { dealId });
       console.error("Error updating deal:", error);
       throw error;
     }
@@ -200,6 +246,9 @@ export default class RdService {
       );
       return response.data;
     } catch (error) {
+      currentLog()
+        ?.increment("rdFalhas")
+        .error("rd.tarefa.criar", error, { dealId });
       console.error("Error creating task:", error);
       throw error;
     }

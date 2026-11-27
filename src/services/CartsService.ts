@@ -8,15 +8,20 @@ import { apiConfig } from "../config/apiConfig.js";
 import MySql from "../db/MySql.js";
 import Utils from "../utils/Utils.js";
 import { logger } from "../utils/logger.js";
-
+import { currentLog } from "../utils/logsPainel.js";
 
 abstract class CartsService {
   static async getCartsMagento(): Promise<IResponse> {
+    const t0 = performance.now();
+    const pageSize = 100;
+    let desde: string | undefined;
     try {
       logger.info("getCartsMagento: iniciando busca de carrinhos no Magento");
       const now = new Date();
       now.setHours(3, 0, 0, 0);
       const todayDateString = now.toISOString().slice(0, 19).replace("T", " ");
+      desde = todayDateString;
+      currentLog()?.set({ desde });
 
       const response = await axios.get(
         `${magentoConfig.baseURL}/rest/all/V1/carts/search`,
@@ -26,7 +31,7 @@ abstract class CartsService {
             Authorization: `Bearer ${magentoConfig.token}`,
           },
           params: {
-            "searchCriteria[pageSize]": 100,
+            "searchCriteria[pageSize]": pageSize,
             "searchCriteria[currentPage]": 1,
             "searchCriteria[sortOrders][0][field]": "updated_at",
             "searchCriteria[sortOrders][0][direction]": "DESC",
@@ -72,12 +77,39 @@ abstract class CartsService {
         `getCartsMagento: ${data.length} carrinhos processados com sucesso`,
       );
 
+      const totalCount = Number(response.data.total_count ?? 0);
+      currentLog()?.event("magento.carrinhos.listar", {
+        status: "ok",
+        durationMs: Math.round(performance.now() - t0),
+        metadata: {
+          desde,
+          pageSize,
+          totalCount,
+          retornados: response.data.items.length,
+          comCliente: data.length,
+        },
+      });
+      // Só a 1ª página é lida: carrinhos além do pageSize ficam de fora.
+      if (totalCount > pageSize) {
+        currentLog()?.event("magento.carrinhos.paginacao_incompleta", {
+          level: "warn",
+          metadata: { totalCount, pageSize },
+        });
+      }
+
       return {
         success: true,
         message: "Carts fetched successfully",
         data: data as ICarts[],
       };
     } catch (error) {
+      currentLog()?.event("magento.carrinhos.listar", {
+        level: "error",
+        status: "failed",
+        durationMs: Math.round(performance.now() - t0),
+        metadata: { desde, pageSize },
+        error,
+      });
       logger.error(
         `getCartsMagento: erro ao buscar carrinhos - ${
           error instanceof Error ? error.message : "Unknown error"
@@ -110,6 +142,9 @@ abstract class CartsService {
         data: results as ICarts[],
       };
     } catch (error) {
+      currentLog()?.error("mysql.carrinhos.consultar", error, {
+        quantidade: carts.length,
+      });
       logger.error(
         `getCartsFromDatabase: erro ao buscar no banco - ${
           error instanceof Error ? error.message : "Unknown error"
@@ -157,6 +192,9 @@ abstract class CartsService {
         data: carts,
       };
     } catch (error) {
+      currentLog()?.error("mysql.carrinhos.gravar", error, {
+        quantidade: carts.length,
+      });
       logger.error(
         `saveCartsToDatabase: erro ao salvar - ${
           error instanceof Error ? error.message : "Unknown error"
@@ -205,6 +243,12 @@ abstract class CartsService {
         logger.warning(
           `getSellerIdByCNPJ: resposta inesperada ${response.status}`,
         );
+        currentLog()
+          ?.increment("vendedorFallback")
+          .event("api-clientes.vendedor.buscar", {
+            level: "warn",
+            status: String(response.status),
+          });
         return 5536;
       }
 
@@ -216,8 +260,16 @@ abstract class CartsService {
         `getSellerIdByCNPJ: vendedor encontrado ${clientData?.salesperson_id ?? 5536}`,
       );
 
+      if (clientData?.salesperson_id === undefined) {
+        currentLog()?.increment("vendedorFallback");
+      }
       return clientData?.salesperson_id ?? 5536;
-    } catch {
+    } catch (error) {
+      // 404 = cliente não cadastrado: fallback esperado, só conta.
+      const log = currentLog()?.increment("vendedorFallback");
+      if (!axios.isAxiosError(error) || error.response?.status !== 404) {
+        log?.error("api-clientes.vendedor.buscar", error);
+      }
       logger.error(
         `getSellerIdByCNPJ: erro na consulta externa para ${cleanedCnpj}`,
       );
@@ -237,6 +289,7 @@ abstract class CartsService {
       ];
 
       let phone = results[0]?.cellphone;
+      const semTelefoneProprio = !phone;
 
       if (!phone && sellerId !== 5536) {
         logger.warning(
@@ -251,11 +304,25 @@ abstract class CartsService {
         phone = fallbackResults[0]?.cellphone;
       }
 
+      if (semTelefoneProprio) {
+        currentLog()?.event("vendedor.telefone.nao_encontrado", {
+          level: "warn",
+          metadata: {
+            sellerId,
+            fallbackUsado: sellerId !== 5536,
+            encontradoNoFallback: sellerId !== 5536 && Boolean(phone),
+          },
+        });
+      }
+
       logger.success(
         `getSellerPhoneById: telefone retornado ${phone ?? "nenhum"}`,
       );
       return phone ? Number(phone) : 0;
-    } catch {
+    } catch (error) {
+      currentLog()?.error("mysql.vendedor.telefone.consultar", error, {
+        sellerId,
+      });
       logger.error(
         `getSellerPhoneById: erro ao consultar telefone do vendedor ${sellerId}`,
       );
@@ -311,6 +378,7 @@ abstract class CartsService {
   }
 
   static async notifySeller(cart: ICarts): Promise<IResponse> {
+    const t0 = performance.now();
     try {
       logger.info(
         `notifySeller: notificando vendedor ${cart.seller_id} pelo cart ${cart.cart_id}`,
@@ -358,6 +426,13 @@ abstract class CartsService {
         data: null,
       };
     } catch (error) {
+      currentLog()?.event("whatsapp.notificacao.enviar", {
+        level: "error",
+        status: "failed",
+        durationMs: Math.round(performance.now() - t0),
+        metadata: { cartId: cart.cart_id, sellerId: cart.seller_id },
+        error,
+      });
       logger.error(
         `notifySeller: erro ao notificar vendedor - ${
           error instanceof Error ? error.message : "Unknown error"
@@ -376,7 +451,10 @@ abstract class CartsService {
     try {
       logger.info("clearDatabase: limpando tabela de carrinhos");
       const query = `DELETE FROM carts`;
-      await MySql.query(query);
+      const [result] = await MySql.query(query);
+      currentLog()?.set({
+        linhasRemovidas: (result as any)?.affectedRows ?? 0,
+      });
       logger.success("clearDatabase: tabela limpa com sucesso");
       return {
         success: true,
@@ -384,6 +462,7 @@ abstract class CartsService {
         data: null,
       };
     } catch (error) {
+      currentLog()?.error("mysql.carrinhos.limpar", error);
       logger.error(
         `clearDatabase: erro ao limpar banco - ${
           error instanceof Error ? error.message : "Unknown error"

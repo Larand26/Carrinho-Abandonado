@@ -33,7 +33,7 @@ O serviço opera de forma desacoplada do core do Magento para garantir performan
 
 ## 🌍 Configuração de Ambiente
 
-Crie um arquivo `.env` na raiz do projeto seguindo o modelo:
+Copie o `.env.example` para `.env` e preencha os valores:
 
 ```env
 # Ambiente (development | production)
@@ -70,7 +70,17 @@ RD_CLIENT_SECRET=
 API_RDSTATION_HOST=
 RD_OWNER_ID=
 RD_DEAL_STAGE_ID=
+
+# Painel de Logs de Automações (desligado por padrão)
+LOGS_ENABLED=false
+LOGS_API_URL=
+LOGS_INGEST_KEY=
+LOGS_ENVIRONMENT=production
+LOGS_SERVICE_NAME=carrinho-abandonado
+LOGS_TIMEOUT_MS=3000
 ```
+
+Com `LOGS_ENABLED=true`, cada execução é registrada no Painel de Logs de Automações: `carrinho-abandonado-processar` (cada rodada do cron) e `carrinho-abandonado-limpar-base` (limpeza diária das 21:00).
 
 ## 🚀 Execução
 

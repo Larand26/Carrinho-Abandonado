@@ -3,6 +3,11 @@ import { logger } from "./utils/logger.js";
 import CartsController from "./controllers/CartsController.js";
 import RdController from "./controllers/rdController.js";
 import { appConfig } from "./config/appConfig.js";
+import {
+  currentLog,
+  withLog,
+  type LogExecution,
+} from "./utils/logsPainel.js";
 
 class App {
   async getCartsMagento(): Promise<ICarts[]> {
@@ -13,6 +18,11 @@ class App {
         `[${appConfig.mode}] ${cartsResponse.message}`,
         cartsResponse.error,
       );
+      // Sem os carrinhos do Magento a execução não cumpre o objetivo.
+      await currentLog()?.finish({
+        status: "error",
+        message: `Falha ao buscar carrinhos no Magento (${cartsResponse.error}): execução interrompida`,
+      });
       return [];
     }
 
@@ -86,6 +96,9 @@ class App {
   async notifySellers(carts: ICarts[]): Promise<void> {
     for (const cart of carts) {
       const response = await CartsController.notifySeller(cart);
+      currentLog()?.increment(
+        response.success ? "notificacoesEnviadas" : "notificacoesFalhas",
+      );
       logger.info(
         `Notification for cart ${cart.cart_id}: ${response.message} para vendedor ${cart.seller_id}`,
       );
@@ -136,26 +149,53 @@ class App {
       if (!updateResponse.success) {
         continue;
       }
+      currentLog()?.increment("rdNegociacoesAtualizadas");
 
       // Cria a tarefa para a negociação
-      await RdController.createTask(dealId, ownerId, token);
+      const taskResponse = await RdController.createTask(
+        dealId,
+        ownerId,
+        token,
+      );
+      if (taskResponse.success) {
+        currentLog()?.increment("rdTarefasCriadas");
+      }
     }
   }
 
   async clearDatabase(): Promise<void> {
-    const response = await CartsController.clearDatabase();
-    if (!response.success) {
-      console.error(
-        `[${appConfig.mode}] Failed to clear database`,
-        response.error,
-      );
-      return;
-    }
+    return withLog(
+      "carrinho-abandonado-limpar-base",
+      async (log) => {
+        const response = await CartsController.clearDatabase();
+        if (!response.success) {
+          console.error(
+            `[${appConfig.mode}] Failed to clear database`,
+            response.error,
+          );
+          await log.finish({
+            status: "error",
+            message: `Falha ao limpar a base diária: ${response.error}`,
+          });
+          return;
+        }
 
-    console.log(`[${appConfig.mode}] Banco de dados limpo com sucesso`);
+        console.log(`[${appConfig.mode}] Banco de dados limpo com sucesso`);
+        await log.finish({
+          message: `Base diária limpa: ${log.counter("linhasRemovidas")} carrinhos removidos`,
+        });
+      },
+      { twoPhase: false },
+    );
   }
 
   async start() {
+    return withLog("carrinho-abandonado-processar", (log) => this.run(log), {
+      metadata: { limiteInatividadeMin: appConfig.timeToProcessCart },
+    });
+  }
+
+  private async run(log: LogExecution) {
     const startedAt = new Date();
     console.log(
       `[${appConfig.mode}] Carrinho Abandonado: execução iniciada em ${startedAt.toISOString()}`,
@@ -164,8 +204,12 @@ class App {
     const apiCarts = await this.getCartsMagento();
     logger.info(`Total de carrinhos encontrados na API: ${apiCarts.length}`);
 
+    log.set({ carrinhosApi: apiCarts.length });
+
     if (apiCarts.length === 0) {
       logger.info("Nenhum carrinho encontrado na API. Encerrando processo.");
+      // No-op se a busca no Magento falhou (a execução já foi finalizada como error).
+      await log.finish({ message: "Nenhum carrinho ativo no Magento" });
       return;
     }
 
@@ -181,10 +225,31 @@ class App {
     const cartsToProcess = this.filterCartsToProcess(newCarts);
     logger.info(`Total de carrinhos para processar: ${cartsToProcess.length}`);
 
+    log.set({
+      carrinhosJaProcessados: dbCarts.length,
+      carrinhosNovos: newCarts.length,
+      carrinhosParaProcessar: cartsToProcess.length,
+    });
+
     if (cartsToProcess.length === 0) {
       logger.info("Nenhum carrinho para processar. Encerrando processo.");
+      await log.finish({
+        message: `Nenhum carrinho abandonado: ${apiCarts.length} ativos, ${newCarts.length} novos, nenhum inativo há ${appConfig.timeToProcessCart} min`,
+      });
       return;
     }
+
+    // Contadores zerados para aparecerem no painel mesmo sem ocorrências.
+    log.set({
+      rdOrganizacaoNaoEncontrada: 0,
+      rdNegociacaoNaoEncontrada: 0,
+      rdNegociacoesAtualizadas: 0,
+      rdTarefasCriadas: 0,
+      rdFalhas: 0,
+      vendedorFallback: 0,
+      notificacoesEnviadas: 0,
+      notificacoesFalhas: 0,
+    });
 
     // Salva os carrinhos na RdStation
     await this.saveCartsToRdStation(cartsToProcess);
@@ -216,6 +281,22 @@ class App {
         cartsSaved: saveResponse.length,
         cartsWithSeller: cartsWithSeller.length,
       }),
+    );
+
+    log.set({
+      carrinhosGravados: saveResponse.length,
+      carrinhosComVendedor: cartsWithSeller.length,
+    });
+    const enviadas = log.counter("notificacoesEnviadas");
+    const falhas = log.counter("notificacoesFalhas");
+    const resumo =
+      `${cartsToProcess.length} carrinhos abandonados: ` +
+      `${enviadas} de ${cartsWithSeller.length} vendedores notificados` +
+      (falhas ? `, ${falhas} falha(s) no WhatsApp` : "") +
+      `, ${log.counter("rdNegociacoesAtualizadas")} negociações atualizadas no RD`;
+    // Havia carrinhos e nenhum vendedor foi avisado: objetivo não cumprido.
+    await log.finish(
+      enviadas === 0 ? { status: "error", message: resumo } : { message: resumo },
     );
   }
 }

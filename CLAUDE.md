@@ -13,7 +13,7 @@ There is no build step: `.ts` files run directly through `tsx` (`tsx` is a runti
 - `npm run dev` — run with hot reload (`tsx watch src/index.ts`). Note: the job runs once immediately on startup, so dev hits real external APIs/DB configured in `.env`.
 - `npm start` — `node --import tsx src/index.ts` (same command as the Docker `CMD`, keeping Node as PID 1).
 - `npm run typecheck` — `tsc --noEmit`; the only static check (no linter, no test suite).
-- `docker compose up -d --build` / `docker compose logs -f` — deploy and read logs. All logging goes to stdout/stderr; there is no log file or external log sink.
+- `docker compose up -d --build` / `docker compose logs -f` — deploy and read logs. Console logging goes to stdout/stderr; there is no log file.
 
 ## Architecture
 
@@ -34,6 +34,7 @@ Cross-cutting:
 - `src/db/MySql.ts` — singleton `mysql2/promise` pool; use `MySql.query(sql, values)` with `?` placeholders.
 - RD Station OAuth tokens live in the MySQL `token` table (`type` = `rd_access_token` / `rd_refresh_token`, with `expire_at`); `RdService.getRdAccessToken` refreshes and writes them back.
 - Errors are only logged to stderr (`console.error` / `logger.error`); there is intentionally no email/alert notification.
+- `src/utils/logsPainel.ts` — client for the automation logs panel (ingest API, config in `src/config/logsConfig.ts`, no-op unless `LOGS_ENABLED=true`). `App.start()` and `App.clearDatabase()` are wrapped in `withLog(...)`, one panel record per run (`carrinho-abandonado-processar`, `carrinho-abandonado-limpar-base`). Services add events/counters through `currentLog()?.event/error/increment(...)` (AsyncLocalStorage, no signature changes). The helper never throws; keep new instrumentation free of customer PII (name, phone, CNPJ) — send only IDs.
 - `src/index.ts` registers SIGTERM/SIGINT handlers: as PID 1 Node would otherwise ignore `docker stop`.
 - `src/utils/logger.ts` — chalk console logger (`info/success/warning/error`).
 - Config is read from `.env` via `dotenv` in one file per integration under `src/config/`.
