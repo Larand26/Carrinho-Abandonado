@@ -57,7 +57,6 @@ MYSQL_PORT=
 
 # Api local server configuration
 API_HOST=
-API_PORT=
 API_TOKEN=
 
 # Whatsapp API configuration

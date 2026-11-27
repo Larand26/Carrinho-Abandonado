@@ -25,7 +25,7 @@ Entry: `src/index.ts` schedules `App.start()` on `CHECK_INTERVAL_CRON` (and runs
 3. `filterCartsToProcess` — keep carts idle ≥ `CART_ABANDON_THRESHOLD_MINUTES`.
 4. `saveCartsToRdStation` — get OAuth token, find organization by CNPJ, find its deal, move deal to `RD_DEAL_STAGE_ID`, create a follow-up call task for the deal owner. Any miss silently skips the cart.
 5. `saveCartsToDatabase` — insert into `carts` (`ON DUPLICATE KEY UPDATE`).
-6. `getSellerByCart` — seller id from the internal API `GET {API_HOST}:{API_PORT}/api/get-client/{cnpj}` (`salesperson_id`), phone from MySQL `celphone_seller`. Seller **5536** is the hard-coded fallback for both lookups.
+6. `getSellerByCart` — seller id from the internal API `GET {API_HOST}/api/get-client/{cnpj}` (`API_HOST` is the full base URL, port included) (`salesperson_id`), phone from MySQL `celphone_seller`. Seller **5536** is the hard-coded fallback for both lookups.
 7. `notifySellers` — POST WhatsApp template `carrinho_abandonado` (params: customer name, CNPJ, phone) to `WHATSAPP_API_URL`.
 
 Layering: `App` → `controllers/` (static classes that wrap services in try/catch) → `services/` (axios/MySQL calls). Every layer returns the shared `IResponse` shape `{ success, message, data, error? }` from `src/interfaces/interfaces.ts`; callers check `success` instead of catching. Note `RdController` wraps the service's return value inside `data`, so the RD token is read as `tokenResponse.data.data`.
