@@ -5,26 +5,15 @@ import RdController from "./controllers/rdController.js";
 import { appConfig } from "./config/appConfig.js";
 import Error from "./errors/Error.js";
 
-import Log from "./log/Log.js";
-
 class App {
   async getCartsMagento(): Promise<ICarts[]> {
     const cartsResponse = await CartsController.getCartsMagento();
 
     if (!cartsResponse.success) {
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "error",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: cartsResponse.message,
-        details: {
-          error: cartsResponse.error,
-        },
-      });
-      logger.error(cartsResponse.message);
+      console.error(
+        `[${appConfig.mode}] ${cartsResponse.message}`,
+        cartsResponse.error,
+      );
       const error = new Error(
         "Erro ao buscar carrinhos na API Magento",
         cartsResponse.error,
@@ -33,60 +22,23 @@ class App {
       return [];
     }
 
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "success",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-      message: "Carrinhos buscados com sucesso na API Magento",
-      details: {
-        totalCarts: cartsResponse.data.length,
-      },
-    });
-
     return cartsResponse.data as ICarts[];
   }
 
   async getCartsFromDatabase(carts: ICarts[]): Promise<ICarts[]> {
     const cartsResponse = await CartsController.getCartsFromDatabase(carts);
     if (!cartsResponse.success) {
-      logger.error(cartsResponse.message);
+      console.error(
+        `[${appConfig.mode}] ${cartsResponse.message}`,
+        cartsResponse.error,
+      );
       const error = new Error(
         "Erro ao buscar carrinhos no banco de dados",
         cartsResponse.error,
       );
-
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "error",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: cartsResponse.message,
-        details: {
-          error: cartsResponse.error,
-        },
-      });
-
       error.sendError();
       return [];
     }
-
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "success",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-      message: "Carrinhos buscados com sucesso no banco de dados",
-      details: {
-        totalCarts: cartsResponse.data.length,
-      },
-    });
 
     return cartsResponse.data as ICarts[];
   }
@@ -109,23 +61,14 @@ class App {
   async saveCartsToDatabase(carts: ICarts[]): Promise<ICarts[]> {
     const saveResponse = await CartsController.saveCartsToDatabase(carts);
     if (!saveResponse.success) {
+      console.error(
+        `[${appConfig.mode}] ${saveResponse.message}`,
+        saveResponse.error,
+      );
       const error = new Error(
         "Erro ao salvar carrinhos no banco de dados",
         saveResponse.error,
       );
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "error",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: saveResponse.message,
-        details: {
-          error: saveResponse.error,
-        },
-      });
-
       error.sendError();
       return [];
     }
@@ -135,46 +78,30 @@ class App {
   async getSellerByCart(carts: ICarts[]): Promise<ICarts[]> {
     const sellerResponse = await CartsController.getSellerByCart(carts);
     if (!sellerResponse.success) {
+      console.error(
+        `[${appConfig.mode}] ${sellerResponse.message}`,
+        sellerResponse.error,
+      );
       const error = new Error(
         "Erro ao buscar vendedor para os carrinhos",
         sellerResponse.error,
       );
-
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "error",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: sellerResponse.message,
-        details: {
-          error: sellerResponse.error,
-        },
-      });
-
       error.sendError();
       return [];
     }
 
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "success",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-      message: "Vendedores buscados com sucesso para os carrinhos",
-      details: {
-        totalCarts: sellerResponse.data.length,
-        sellers: sellerResponse.data.map((cart: ICarts) => ({
+    const cartsWithSeller = sellerResponse.data as ICarts[];
+    console.log(
+      "Vendedores por carrinho:",
+      JSON.stringify(
+        cartsWithSeller.map((cart) => ({
           cart_id: cart.cart_id,
           seller_id: cart.seller_id,
         })),
-      },
-    });
+      ),
+    );
 
-    return sellerResponse.data as ICarts[];
+    return cartsWithSeller;
   }
 
   async notifySellers(carts: ICarts[]): Promise<void> {
@@ -188,21 +115,6 @@ class App {
         const error = new Error("Erro ao notificar vendedor", response.error);
         error.sendError();
       }
-
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "success",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: `Notification sent for cart ${cart.cart_id}`,
-        details: {
-          cart_id: cart.cart_id,
-          seller_id: cart.seller_id,
-          notificationResponse: response,
-        },
-      });
     }
   }
 
@@ -254,54 +166,30 @@ class App {
       }
 
       // Cria a tarefa para a negociação
-      const taskResponse = await RdController.createTask(
-        dealId,
-        ownerId,
-        token,
-      );
+      await RdController.createTask(dealId, ownerId, token);
     }
   }
 
   async clearDatabase(): Promise<void> {
     const response = await CartsController.clearDatabase();
     if (!response.success) {
-      await Log.addLog({
-        jobName: "Carrinho Abandonado",
-        runId: Date.now(),
-        environment: appConfig.mode,
-        status: "error",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-        message: "Failed to clear database",
-        details: {
-          error: response.error,
-        },
-      });
+      console.error(
+        `[${appConfig.mode}] Failed to clear database`,
+        response.error,
+      );
       const error = new Error("Erro ao limpar banco de dados", response.error);
       error.sendError();
-      console.error(response.error);
       return;
     }
 
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "success",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-      message: "Banco de dados limpo com sucesso",
-    });
+    console.log(`[${appConfig.mode}] Banco de dados limpo com sucesso`);
   }
 
   async start() {
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "running",
-      startedAt: new Date(),
-    });
+    const startedAt = new Date();
+    console.log(
+      `[${appConfig.mode}] Carrinho Abandonado: execução iniciada em ${startedAt.toISOString()}`,
+    );
     // Pega os carrinhos da api
     const apiCarts = await this.getCartsMagento();
     logger.info(`Total de carrinhos encontrados na API: ${apiCarts.length}`);
@@ -348,23 +236,17 @@ class App {
     // Avisa os vendedores que tem um carrinho novo para ser processado
     await this.notifySellers(cartsWithSeller);
 
-    await Log.addLog({
-      jobName: "Carrinho Abandonado",
-      runId: Date.now(),
-      environment: appConfig.mode,
-      status: "success",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-      message: "Processamento concluído com sucesso",
-      details: {
+    console.log(
+      `[${appConfig.mode}] Processamento concluído com sucesso em ${Date.now() - startedAt.getTime()}ms`,
+      JSON.stringify({
         apiCarts: apiCarts.length,
         dbCarts: dbCarts.length,
         newCarts: newCarts.length,
         cartsToProcess: cartsToProcess.length,
         cartsSaved: saveResponse.length,
         cartsWithSeller: cartsWithSeller.length,
-      },
-    });
+      }),
+    );
   }
 }
 

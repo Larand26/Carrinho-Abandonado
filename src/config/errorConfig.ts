@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export const errorConfig = {
   baseURL: process.env.URL_ERROR_API || "http://localhost/error",

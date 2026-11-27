@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const rdConfig = {
   clientId: process.env.RD_CLIENT_ID || "seu_cliente_id",

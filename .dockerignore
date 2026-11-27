@@ -1,0 +1,16 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+logs
+*.log
+.vscode
+.idea
+.claude
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+CLAUDE.md

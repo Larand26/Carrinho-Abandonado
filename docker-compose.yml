@@ -1,0 +1,7 @@
+services:
+  carrinho-abandonado:
+    build: .
+    image: carrinho-abandonado
+    container_name: carrinho-abandonado
+    restart: unless-stopped
+    env_file: .env

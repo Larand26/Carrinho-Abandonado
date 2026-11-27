@@ -1,6 +1,6 @@
 # 🛒 Magento 2 Abandoned Cart Recovery Service
 
-![Node.js Version](https://img.shields.io/badge/node-%3E%3D24.0.0-brightgreen)
+![Node.js Version](https://img.shields.io/badge/node-%3E%3D22.0.0-brightgreen)
 ![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=flat&logo=typescript&logoColor=white)
 ![Magento 2](https://img.shields.io/badge/magento-%23EE672F.svg?style=flat&logo=magento&logoColor=white)
 ![MySql](https://img.shields.io/badge/mySql-%2393ee2F.svg?style=flat&logo=mySql&logoColor=white&colorB=13adc7)
@@ -25,7 +25,7 @@ O serviço opera de forma desacoplada do core do Magento para garantir performan
 
 ## ⚙️ Pré-requisitos
 
-- **Runtime:** Node.js v24.0.0 ou superior.
+- **Runtime:** Docker (a imagem usa `node:22-alpine`). Para rodar localmente sem Docker: Node.js v22 ou superior.
 - **Plataforma:** Loja Magento 2.x com suporte a REST API.
 - **Credenciais:** Integration Access Token (Bearer) com permissões de leitura em `Sales` e `Quotes`.
 
@@ -36,6 +36,9 @@ O serviço opera de forma desacoplada do core do Magento para garantir performan
 Crie um arquivo `.env` na raiz do projeto seguindo o modelo:
 
 ```env
+# Ambiente (development | production)
+MODE=
+
 # Magento 2 Integration
 # Magento API credentials and configuration
 MAGENTO_ACCESS_TOKEN=
@@ -65,18 +68,32 @@ WHATSAPP_API_TOKEN=
 URL_ERROR_API=
 TOKEN_ERROR_API=
 EMAIL_ERROR_API=
+
+# RD Station CRM
+RD_CLIENT_ID=
+RD_CLIENT_SECRET=
+API_RDSTATION_HOST=
+RD_OWNER_ID=
+RD_DEAL_STAGE_ID=
 ```
 
-## 🚀 Execução com PM2
+## 🚀 Execução
 
-Para subir a automação em produção com PM2:
+O TypeScript é executado diretamente com `tsx` (não há etapa de build).
+
+### Docker (produção)
 
 ```bash
-npm run pm2:start
+docker compose up -d --build   # sobe/atualiza o container (restart: unless-stopped)
+docker compose logs -f         # acompanha os logs (stdout/stderr)
+docker compose down            # para o serviço
 ```
 
-Para recarregar após um deploy:
+### Local
 
 ```bash
-npm run pm2:reload
+npm install
+npm run dev        # modo watch
+npm start          # execução simples
+npm run typecheck  # checagem de tipos (tsc --noEmit)
 ```

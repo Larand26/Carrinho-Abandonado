@@ -12,3 +12,12 @@ nodeCron.schedule("0 21 * * *", async () => {
 });
 
 app.start();
+
+// Como PID 1 no container, o Node não encerra com SIGTERM/SIGINT por padrão:
+// sem estes handlers o `docker stop` esperaria o timeout e mataria com SIGKILL.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    console.log(`Recebido ${signal}, encerrando.`);
+    process.exit(0);
+  });
+}

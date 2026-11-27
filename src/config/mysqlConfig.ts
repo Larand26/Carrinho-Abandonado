@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const mysqlConfig = {
   host: process.env.MYSQL_HOST || "localhost",

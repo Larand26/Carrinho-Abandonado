@@ -28,12 +28,20 @@ export default class Error {
         app: this.app,
       };
 
-      axios.post(this.urlApi + "/send-email/error", body, {
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          "Content-Type": "application/json",
-        },
-      });
+      axios
+        .post(this.urlApi + "/send-email/error", body, {
+          headers: {
+            Authorization: `Bearer ${this.token}`,
+            "Content-Type": "application/json",
+          },
+        })
+        .catch((error) => {
+          // Sem este catch a rejeição não tratada derruba o processo.
+          console.error(
+            `Falha ao enviar e-mail de erro (${this.subject}):`,
+            error instanceof globalThis.Error ? error.message : error,
+          );
+        });
     } catch (error) {}
   }
 }
