@@ -12,6 +12,7 @@ There is no build step: `.ts` files run directly through `tsx` (`tsx` is a runti
 
 - `npm run dev` — run with hot reload (`tsx watch src/index.ts`). Note: the job runs once immediately on startup, so dev hits real external APIs/DB configured in `.env`.
 - `npm start` — `node --import tsx src/index.ts` (same command as the Docker `CMD`, keeping Node as PID 1).
+- `npm run start:prod` — same as `npm start` but loads `.env.production` via `node --env-file` (it wins over `.env`, since dotenv doesn't override existing vars). Hits production DB/RD/WhatsApp; stop the server container first to avoid duplicate notifications.
 - `npm run typecheck` — `tsc --noEmit`; the only static check (no linter, no test suite).
 - `docker compose up -d --build` / `docker compose logs -f` — deploy and read logs. Console logging goes to stdout/stderr; there is no log file.
 

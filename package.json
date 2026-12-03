@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "scripts": {
     "start": "node --import tsx src/index.ts",
+    "start:prod": "node --env-file=.env.production --import tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit"
   },
